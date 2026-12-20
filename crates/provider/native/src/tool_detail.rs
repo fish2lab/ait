@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use serde_json::{Value, json};
+use url::Url;
 
 const PREVIEW_BYTES: usize = 128 * 1024;
 /// Per-field budget for copied Claude text arguments such as file contents and edits.
@@ -430,11 +431,14 @@ fn web_results(native: &Value) -> Vec<Value> {
     for hit in native.as_array().into_iter().flatten() {
         let Some(url) = hit["url"]
             .as_str()
-            .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+            .filter(|url| url.len() <= WEB_RESULT_FIELD_BYTES)
         else {
             continue;
         };
-        if url.len() > WEB_RESULT_FIELD_BYTES || !seen.insert(url) {
+        let Ok(parsed) = Url::parse(url) else {
+            continue;
+        };
+        if !matches!(parsed.scheme(), "http" | "https") || !parsed.has_host() || !seen.insert(url) {
             continue;
         }
         let title = hit["title"]

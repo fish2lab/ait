@@ -102,17 +102,25 @@ fn codex_web_search_lists_its_linked_results() {
 #[test]
 fn codex_web_search_without_a_query_still_lists_its_results() {
     let detail = codex(&json!({"type":"webSearch","action":{"type":"other"},
-        "results":[{"title":"Hit","url":"https://example.com/a"}]}));
+        "results":[{"title":"Hit","url":"HTTPS://example.com/a"}]}));
     assert_eq!(detail["type"], "search");
     assert_eq!(
         detail["webResults"],
-        json!([{"title":"Hit","url":"https://example.com/a"}])
+        json!([{"title":"Hit","url":"HTTPS://example.com/a"}])
     );
 }
 
 #[test]
 fn codex_web_search_without_linked_results_has_no_result_list() {
-    for results in [json!(null), json!([]), json!([{"title":"No link"}])] {
+    for results in [
+        json!(null),
+        json!([]),
+        json!([{"title":"No link"}]),
+        json!([{"url":"https://"}]),
+        json!([{"url":"https://bad host/"}]),
+        json!([{"url":"ftp://example.com"}]),
+        json!([{"url":format!("https://e.com/{}", "x".repeat(WEB_RESULT_FIELD_BYTES))}]),
+    ] {
         let detail = codex(&json!({"type":"webSearch","query":"q","results":results}));
         assert!(detail.get("webResults").is_none(), "{detail}");
     }
@@ -122,7 +130,6 @@ fn codex_web_search_without_linked_results_has_no_result_list() {
 fn codex_web_search_results_are_bounded() {
     let hits: Vec<_> = (0..WEB_RESULTS + 5)
         .map(|index| json!({"title":"t".repeat(WEB_RESULT_FIELD_BYTES * 2),"url":format!("https://e.com/{index}")}))
-        .chain([json!({"title":"long","url":format!("https://e.com/{}", "x".repeat(WEB_RESULT_FIELD_BYTES))})])
         .collect();
     let detail = codex(&json!({"type":"webSearch","query":"q","results":hits}));
     let results = detail["webResults"].as_array().unwrap();
